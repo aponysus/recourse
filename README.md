@@ -88,6 +88,17 @@ func main() {
 }
 ```
 
+Expected output:
+
+```text
+user=123 err=<nil> attempts=2
+attempt=0 reason=retryable_error err=temporary upstream error
+attempt=1 reason=success err=<nil>
+```
+
+The first call fails with a retryable error and the second succeeds.
+`attempts=2` counts both calls; the timeline numbers them from zero.
+
 [Run a retry + timeline example in Go Playground](https://go.dev/play/p/AjNOC90vnpb)
 
 ### Explicit policies at startup
