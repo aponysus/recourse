@@ -57,6 +57,38 @@ Budget decisions surface on `observe.AttemptRecord` as `BudgetAllowed` and `Budg
 
 The base attempt (`attempt=0`) bypasses retry budget checks. Retry budgets apply to retry attempts (`attempt>=1`), and hedge budgets apply to hedge attempts.
 
+## Writing a database classifier
+
+Classify by stable database error categories rather than request-specific text.
+A real adapter can replace these sentinel errors with its driver checks.
+
+    var (
+        errCanceled = errors.New("context canceled")
+        errUnique = errors.New("unique constraint")
+        errSerialization = errors.New("serialization failure")
+    )
+
+    type DatabaseClassifier struct{}
+
+    func (DatabaseClassifier) Classify(_ any, err error) classify.Outcome {
+        switch {
+        case err == nil:
+            return classify.Outcome{Kind: classify.OutcomeSuccess, Reason: "success"}
+        case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+            return classify.Outcome{Kind: classify.OutcomeAbort, Reason: "context_canceled"}
+        case errors.Is(err, errUnique):
+            return classify.Outcome{Kind: classify.OutcomeNonRetryable, Reason: "constraint"}
+        case errors.Is(err, errSerialization):
+            return classify.Outcome{Kind: classify.OutcomeRetryable, Reason: "serialization"}
+        default:
+            return classify.Outcome{Kind: classify.OutcomeNonRetryable, Reason: "unknown_database_error"}
+        }
+    }
+
+Treat an unknown database error conservatively. Retrying without knowing whether
+the operation is idempotent can duplicate writes; if the application has a
+stronger guarantee, document that policy at the integration boundary.
+
 ### Wiring budgets
 
 Budgets are selected by policy (`Retry.Budget.Name`) and resolved via the executor’s `Budgets` registry:
