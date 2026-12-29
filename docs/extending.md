@@ -57,6 +57,43 @@ Budget decisions surface on `observe.AttemptRecord` as `BudgetAllowed` and `Budg
 
 The base attempt (`attempt=0`) bypasses retry budget checks. Retry budgets apply to retry attempts (`attempt>=1`), and hedge budgets apply to hedge attempts.
 
+## Writing a concurrency budget
+
+A small semaphore is enough for a fixed concurrent-attempt limit. Return a stable
+reason code and release exactly once after an allowed attempt finishes.
+
+    type SemaphoreBudget struct {
+        slots chan struct{}
+    }
+
+    func NewSemaphoreBudget(limit int) *SemaphoreBudget {
+        if limit < 1 {
+            panic("limit must be positive")
+        }
+        return &SemaphoreBudget{slots: make(chan struct{}, limit)}
+    }
+
+    func (b *SemaphoreBudget) AllowAttempt(
+        ctx context.Context, _ policy.PolicyKey, _ int, _ budget.AttemptKind, _ policy.BudgetRef,
+    ) budget.Decision {
+        select {
+        case b.slots <- struct{}{}:
+            var once sync.Once
+            return budget.Decision{
+                Allowed: true,
+                Reason: "concurrency_available",
+                Release: func() { once.Do(func() { <-b.slots }) },
+            }
+        case <-ctx.Done():
+            return budget.Decision{Allowed: false, Reason: "context_canceled"}
+        default:
+            return budget.Decision{Allowed: false, Reason: "concurrency_exhausted"}
+        }
+    }
+
+The sync.Once guard makes a repeated cleanup call harmless. Keep reasons
+low-cardinality so they remain useful in the observer timeline.
+
 ### Wiring budgets
 
 Budgets are selected by policy (`Retry.Budget.Name`) and resolved via the executor’s `Budgets` registry:
