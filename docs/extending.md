@@ -89,6 +89,48 @@ Guidelines:
 - Return a sensible `nextCheckIn` to avoid tight polling.
 - Respect `MaxHedges` and don’t spawn multiple hedges in a single evaluation tick.
 
+## Writing a JSON observer
+
+An observer can emit one low-cardinality record when a call succeeds or fails.
+Keep the policy key, attempt count, outcome reason and budget decision fields.
+Do not include request IDs, user IDs, URLs containing identifiers, payloads or
+raw error messages from untrusted input.
+
+    type JSONObserver struct {
+        Encoder *json.Encoder
+    }
+
+    func (o JSONObserver) write(key policy.PolicyKey, tl observe.Timeline) {
+        attempts := make([]map[string]any, 0, len(tl.Attempts))
+        for _, attempt := range tl.Attempts {
+            attempts = append(attempts, map[string]any{
+                "attempt":        attempt.Attempt,
+                "outcome_reason": attempt.Outcome.Reason,
+                "budget_allowed": attempt.BudgetAllowed,
+                "budget_reason":  attempt.BudgetReason,
+                "backoff_ms":     attempt.Backoff.Milliseconds(),
+            })
+        }
+        _ = o.Encoder.Encode(map[string]any{
+            "policy":        key.String(),
+            "attempt_count": len(tl.Attempts),
+            "failed":        tl.FinalErr != nil,
+            "attempts":      attempts,
+        })
+    }
+
+    func (o JSONObserver) OnSuccess(_ context.Context, key policy.PolicyKey, tl observe.Timeline) {
+        o.write(key, tl)
+    }
+
+    func (o JSONObserver) OnFailure(_ context.Context, key policy.PolicyKey, tl observe.Timeline) {
+        o.write(key, tl)
+    }
+
+The remaining Observer methods can be no-ops when only one record per call is
+needed. Use a logger or encoder configured by the application so output routing
+and redaction stay outside the retry library.
+
 ## Versioning note
 
 This extension surface is stable for the `v1.x` series.
