@@ -89,6 +89,27 @@ Guidelines:
 - Return a sensible `nextCheckIn` to avoid tight polling.
 - Respect `MaxHedges` and don’t spawn multiple hedges in a single evaluation tick.
 
+## Writing a JSON observer
+
+An observer can emit one low-cardinality record when a call succeeds or fails.
+Keep the policy key, attempt count, outcome reason and budget decision fields.
+Do not include request IDs, user IDs, URLs containing identifiers, payloads or
+raw error messages from untrusted input.
+
+Run the [JSON logging example](https://github.com/aponysus/recourse/tree/main/examples/json_logging_observer)
+with `go run ./examples/json_logging_observer`. It registers the observer on
+the executor and logs both attempts of a call that succeeds on its first retry.
+
+```go
+observer := &JSONObserver{encoder: json.NewEncoder(os.Stdout)}
+exec := retry.NewDefaultExecutor(retry.WithObserver(observer))
+```
+
+Embed `observe.BaseObserver` to supply the five unused callbacks. Use pointer
+receivers so `OnSuccess` and `OnFailure` share one mutex. Build each record
+locally, then lock around `Encode`. Give the observer exclusive use of its
+encoder and writer so other goroutines cannot interleave output.
+
 ## Versioning note
 
 This extension surface is stable for the `v1.x` series.
