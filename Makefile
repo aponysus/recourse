@@ -1,7 +1,7 @@
 GOCACHE ?= $(CURDIR)/.cache/go-build
 GOMODCACHE ?= $(CURDIR)/.cache/go-mod
 
-ROOT_EXAMPLES := ./examples/http_client ./examples/background_worker ./examples/migration_backoff
+ROOT_EXAMPLES := ./examples/http_client ./examples/background_worker ./examples/migration_backoff ./examples/json_logging_observer
 NESTED_MODULES := integrations/grpc integrations/otel examples/otel examples/prometheus
 GO_MODULES := . $(NESTED_MODULES)
 STATICCHECK ?= go run honnef.co/go/tools/cmd/staticcheck@latest
